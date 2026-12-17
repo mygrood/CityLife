@@ -1,5 +1,6 @@
 ﻿using ICities;
 using CityLife.Diagnostics;
+using CityLife.UI;
 
 namespace CityLife.Core
 {
@@ -22,10 +23,20 @@ namespace CityLife.Core
                 Stop();
                 UnityEngine.Debug.LogError("[CityLife] " + ex);
             }
+            try
+            {
+                CityPanel.Open();
+            }
+            catch (System.Exception ex)
+            {
+                CityPanel.Close();
+                UnityEngine.Debug.LogError("[CityLife UI] " + ex);
+            }
         }
 
         private void Stop()
         {
+            CityPanel.Close();
             if (owner == null) return;
             owner.Close();
             owner = null;

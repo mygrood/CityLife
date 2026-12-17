@@ -61,6 +61,7 @@
     <ItemGroup>
         <Compile Include="Properties\AssemblyInfo.cs" />
         <Compile Include="Core\*.cs" />
+        <Compile Include="UI\**\*.cs" />
         <Compile Include="GameIntegration\*.cs" />
         <Compile Include="Diagnostics\**\*.cs" />
     </ItemGroup>
