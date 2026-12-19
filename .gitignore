@@ -1,0 +1,54 @@
+# CityLife sessions and local game files
+/Logs/
+*.log
+*.crp
+*.crp.bak
+*.dmp
+
+# MSBuild, test output and game binaries
+[Bb]in/
+[Oo]bj/
+[Bb]uild/
+artifacts/
+TestResults/
+*.dll
+*.dll.mdb
+*.pdb
+/packages/
+
+# Rider, ReSharper and Visual Studio
+.idea/
+.vs/
+*.iml
+*.DotSettings.user
+_ReSharper.Caches/
+_ReSharper.*/
+*.user
+*.suo
+
+# Editor backups and OS metadata
+*.blend[0-9]*
+*.tmp
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Local configuration and signing credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.snk
+*.pem
+*.local.props
+*.local.targets
+
+# Local IDE state and diagnostic output
+.vscode/
+*.binlog
+*.mdmp
+*.stackdump
+*.bak
