@@ -4,57 +4,53 @@ using UnityEngine;
 
 namespace CityLife.UI
 {
-    public sealed class CityPanel : UIPanel
+    public sealed partial class CityPanel : UIPanel
     {
         private static CityPanel current;
         private UIButton toggle;
-        private UILabel title, population, cash, happiness;
-        private volatile string[] snapshot;
-        private volatile bool pending, closed;
-        private float nextRefresh;
-        private bool dragging;
+        private Overview overview;
+        private Overview.Sample shown;
+        private bool unavailable;
+        private bool dragging, resizing;
+        private Vector2 resizeOffset;
+        private readonly UITextureSprite[] grip = new UITextureSprite[3];
+
         private Vector3 grabOffset;
 
-        internal static void Open()
+        internal static void Open(Overview model)
         {
             var view = UIView.GetAView();
-            current = view.AddUIComponent(typeof(CityPanel)) as CityPanel;
+            current = (CityPanel)view.AddUIComponent(typeof(CityPanel));
+            current.overview = model;
             current.InitPanel(view);
+            current.CreateNotifications(view);
+            Overview.Active = model;
+            Singleton<SimulationManager>.instance.AddAction(delegate {
+                if (Overview.Active == model) model.Capture(true);
+            });
         }
 
         private void InitPanel(UIView view)
         {
-            size = new Vector2(310, 158);
-            relativePosition = new Vector3(80, 142);
-            backgroundSprite = "MenuPanel2";
-
-            title = Label(16, "CityLife");
-            title.textScale = 1.15f;
-            title.textColor = new Color32(121, 235, 207, 255);
-            population = Label(56, "Население   …");
-            cash = Label(88, "Казна   …");
-            happiness = Label(120, "Счастье   …");
-
+            size = new Vector2(704, 580);
+            relativePosition = new Vector3(66, 60);
+            backgroundSprite = "WhiteRect";
+            color = Style.Background;
             isInteractive = true;
-            tooltip = "Зажми ЛКМ и перетащи панель";
+            CreateOverview();
+            for (int i = 0; i < grip.Length; i++) grip[i] = Block(this);
+            LayoutWindow();
+
 
             toggle = view.AddUIComponent(typeof(UIButton)) as UIButton;
-            toggle.size = new Vector2(114, 36);
+            toggle.size = new Vector2(42, 36);
             toggle.relativePosition = new Vector3(66, 15);
             toggle.normalBgSprite = "ButtonMenu";
             toggle.hoveredBgSprite = "ButtonMenuHovered";
             toggle.pressedBgSprite = "ButtonMenuPressed";
-            toggle.text = "CityLife";
-            toggle.eventClicked += (sender, args) => { isVisible = !isVisible; };
-        }
-
-        private UILabel Label(int y, string text)
-        {
-            var label = AddUIComponent<UILabel>();
-            label.isInteractive = false;
-            label.text = text;
-            label.relativePosition = new Vector3(18, y);
-            return label;
+            toggle.tooltip = "CityLife";
+            CreateCityIcon();
+            toggle.eventClicked += (sender, args) => { isVisible = !isVisible; if (isVisible) BringToFront(); };
         }
 
         private static Vector3 CursorPosition(Vector2 resolution)
@@ -68,10 +64,15 @@ namespace CityLife.UI
         protected override void OnMouseDown(UIMouseEventParameter args)
         {
             base.OnMouseDown(args);
+            if (args.source != this) return;
             if (!args.buttons.IsFlagSet(UIMouseButton.Left)) return;
+            var local = CursorPosition(UIView.GetAView().GetScreenResolution()) - relativePosition;
+            resizing = local.x >= width - 26 && local.y >= height - 26;
+            if (!resizing && local.y > 42) return;
+            resizeOffset = size - new Vector2(local.x, local.y);
             BringToFront();
             toggle.BringToFront();
-            grabOffset = relativePosition - CursorPosition(UIView.GetAView().GetScreenResolution());
+            grabOffset = -local;
             dragging = true;
             args.Use();
         }
@@ -86,10 +87,25 @@ namespace CityLife.UI
                 var b = toggle.relativePosition;
                 if (p.x < b.x + toggle.width && p.x + width > b.x &&
                     p.y < b.y + toggle.height && p.y + height > b.y)
-                    relativePosition = new Vector3(p.x, b.y + toggle.height + 6, p.z);
+                    relativePosition = new Vector3(p.x, Mathf.Min(b.y + toggle.height + 6,
+                        UIView.GetAView().GetScreenResolution().y - height), p.z);
                 return;
             }
             var screen = UIView.GetAView().GetScreenResolution();
+            if (resizing)
+            {
+                var cursor = CursorPosition(screen) - relativePosition;
+                var next = new Vector2(
+                    Mathf.Clamp(Mathf.Round(cursor.x + resizeOffset.x), 636, Mathf.Min(900, screen.x - relativePosition.x)),
+                    Mathf.Clamp(Mathf.Round(cursor.y + resizeOffset.y), 300, Mathf.Min(900, screen.y - relativePosition.y)));
+                if (next != size)
+                {
+                    size = next;
+                    LayoutWindow();
+                    shown = null;
+                }
+                return;
+            }
             var pos = CursorPosition(screen) + grabOffset;
             pos.x = Mathf.Clamp(Mathf.Round(pos.x), 0, screen.x - width);
             pos.y = Mathf.Clamp(Mathf.Round(pos.y), 0, screen.y - height);
@@ -99,45 +115,35 @@ namespace CityLife.UI
         public override void Update()
         {
             base.Update();
-            if (!closed && toggle != null) MovePanel();
-            if (closed || toggle == null || !isVisible) return;
-            var data = snapshot;
-            if (data != null)
+            if (toggle == null || !isVisible) return;
+            MovePanel();
+            var data = overview.Latest;
+            if (unavailable != overview.Unavailable)
             {
-                snapshot = null;
-                title.text = data[0];
-                population.text = data[1];
-                cash.text = data[2];
-                happiness.text = data[3];
+                unavailable = overview.Unavailable;
+                shown = null;
+                if (unavailable)
+                {
+                    chart.isVisible = false;
+                    foreach (var hint in metricHints) hint.isVisible = false;
+                    foreach (var l in lines) l.isVisible = false;
+                    foreach (var b in bars) b.isVisible = false;
+                    line = 0;
+                    Text("Нет данных", Rail + 18, 140, 300, Style.Warning);
+                }
             }
-            if (pending || Time.realtimeSinceStartup < nextRefresh) return;
-            nextRefresh = Time.realtimeSinceStartup + 1f;
-            pending = true;
-            Singleton<SimulationManager>.instance.AddAction(ReadCity);
-        }
-
-        private void ReadCity()
-        {
-            try
-            {
-                if (closed) return;
-                // Нулевой район — весь город. UI тут не трогаем.
-                var city = Singleton<DistrictManager>.instance.m_districts.m_buffer[0];
-                var money = Singleton<EconomyManager>.instance.LastCashAmount / 100m;
-                snapshot = new[] {
-                    "CityLife   ·   " + Singleton<SimulationManager>.instance.m_currentGameTime.ToString("dd.MM.yyyy"),
-                    "Население   " + city.m_populationData.m_finalCount.ToString("N0"),
-                    "Казна   " + money.ToString("N0") + " ₡",
-                    "Счастье   " + city.m_finalHappiness + " %"
-                };
-            }
-            finally { pending = false; }
+            if (unavailable || data == null || shown == data) return;
+            shown = data;
+            DrawPage(data);
         }
 
         internal static void Close()
         {
+            Overview.Active = null;
             if (current == null) return;
-            current.closed = true;
+            current.CloseNotifications();
+            current.ReleaseGraphics();
+            if (current.cityIcon != null) Destroy(current.cityIcon);
             if (current.toggle != null) Destroy(current.toggle.gameObject);
             Destroy(current.gameObject);
             current = null;

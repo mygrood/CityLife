@@ -1,4 +1,4 @@
-﻿using ICities;
+using ICities;
 using CityLife.Diagnostics;
 using CityLife.UI;
 
@@ -7,6 +7,7 @@ namespace CityLife.Core
     public sealed class LoadingExtension : LoadingExtensionBase
     {
         private CollectionSession owner;
+        private GameIntegration.GameEvents gameEvents;
 
         public override void OnLevelLoaded(LoadMode mode)
         {
@@ -25,7 +26,9 @@ namespace CityLife.Core
             }
             try
             {
-                CityPanel.Open();
+                var model = ChronicleStorage.Begin(mode == LoadMode.NewGame);
+                CityPanel.Open(model);
+                gameEvents = new GameIntegration.GameEvents(model.Events);
             }
             catch (System.Exception ex)
             {
@@ -36,6 +39,8 @@ namespace CityLife.Core
 
         private void Stop()
         {
+            if (gameEvents != null) gameEvents.Detach();
+            gameEvents = null;
             CityPanel.Close();
             if (owner == null) return;
             owner.Close();

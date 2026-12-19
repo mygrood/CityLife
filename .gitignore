@@ -33,3 +33,22 @@ _ReSharper.*/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Local configuration and signing credentials
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.snk
+*.pem
+*.local.props
+*.local.targets
+
+# Local IDE state and diagnostic output
+.vscode/
+*.binlog
+*.mdmp
+*.stackdump
+*.bak
